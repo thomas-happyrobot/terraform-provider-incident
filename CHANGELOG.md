@@ -1,5 +1,9 @@
 ## Unreleased
 
+## v5.46.1-hr.1
+
+- Mark `incident_alert_source.secret_token` as sensitive to hide the computed token in human-readable Terraform plans. Root outputs that expose the token must declare `sensitive = true`. State and saved plans still contain the value.
+
 ## v5.46.1
 
 - Fix `Provider produced inconsistent result after apply` on `incident_workflow` when a workflow step gains new parameters, which failed the apply with `.steps[0].param_bindings: new element N has appeared`. Step `param_bindings` are positional, so when a step grows the API pads the bindings out to the new parameter count and creating a workflow returned more bindings than were configured. The provider now drops those trailing empty bindings. Bindings that carry data are kept, so a genuine change made outside Terraform still shows up as a diff.
