@@ -1,3 +1,7 @@
+## v6.14.0-hr.1
+
+- Mark `incident_alert_source.secret_token` as sensitive to hide the computed token in human-readable Terraform plans. Root outputs that expose the token must declare `sensitive = true`. State and saved plans still contain the value.
+
 ## v6.14.0
 
 - Add the `incident_alert_rules` resource, which manages an organisation's required or default alert rules, or one team's. Import existing required and default rules to manage them: destroying one empties it and hands it back to the dashboard. See the [docs](https://github.com/incident-io/terraform-provider-incident/blob/v6/docs/resources/alert_rules.md). Backported from v7. (#726)
