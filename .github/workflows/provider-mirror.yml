@@ -1,0 +1,76 @@
+name: Terraform provider mirror
+
+on:
+  release:
+    types: [published, edited, deleted]
+  workflow_dispatch:
+  # Cover releases from branches without this workflow and GITHUB_TOKEN releases.
+  schedule:
+    - cron: '17 3 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: provider-mirror
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: List published releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+      - name: Generate Terraform network mirror metadata
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          root = Path("public/registry.terraform.io/incident-io/incident")
+          root.mkdir(parents=True)
+          versions = {}
+          for page in json.loads(Path("releases.json").read_text()):
+              for release in page:
+                  tag = release["tag_name"]
+                  if release["draft"] or not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+-hr\.[0-9]+", tag):
+                      continue
+                  version = tag[1:]
+                  assets = {asset["name"]: asset for asset in release["assets"]}
+                  archives = {}
+                  for platform in ("darwin_arm64", "linux_amd64"):
+                      name = f"terraform-provider-incident_{version}_{platform}.zip"
+                      asset = assets[name]
+                      digest = asset.get("digest") or ""
+                      if asset["state"] != "uploaded" or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+                          raise ValueError(f"Missing package or SHA256 for {name}")
+                      archives[platform] = {
+                          "url": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{tag}/{name}",
+                          "hashes": ["zh:" + digest.split(":")[1]],
+                      }
+                  (root / f"{version}.json").write_text(json.dumps({"archives": archives}) + "\n")
+                  versions[version] = {}
+          if not versions:
+              raise ValueError("No complete fork releases found")
+          (root / "index.json").write_text(json.dumps({"versions": versions}) + "\n")
+          PY
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: public
+
+  deploy:
+    needs: build
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
